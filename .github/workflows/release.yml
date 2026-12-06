@@ -49,7 +49,7 @@ jobs:
     name: Build ${{ matrix.target }}
     runs-on: ${{ matrix.os }}
     container:
-      image: debian:bullseye
+      image: ubuntu:22.04
     strategy:
       fail-fast: false
       matrix:
@@ -63,6 +63,7 @@ jobs:
     steps:
       - name: Install build dependencies
         run: |
+          export DEBIAN_FRONTEND=noninteractive
           apt-get update
           apt-get install -y --no-install-recommends \
             ca-certificates curl git build-essential binutils \
@@ -77,14 +78,14 @@ jobs:
       - name: Build release binary
         run: cargo build --release --target ${{ matrix.target }}
 
-      - name: Verify glibc compatibility (<= 2.31)
+      - name: Verify glibc compatibility (<= 2.35)
         run: |
           BIN="target/${{ matrix.target }}/release/prev"
           "$BIN" --version
           MAX_GLIBC=$(objdump -T "$BIN" | grep -oE 'GLIBC_[0-9]+\.[0-9]+' | sort -Vu | tail -n 1 || true)
           echo "Max GLIBC symbol: $MAX_GLIBC"
-          if objdump -T "$BIN" | grep -v ' w ' | grep -E 'GLIBC_(2\.(3[2-9]|[4-9][0-9])|[3-9]\.)'; then
-            echo "ERROR: strong dependency on glibc > 2.31 detected!"
+          if objdump -T "$BIN" | grep -v ' w ' | grep -E 'GLIBC_(2\.(3[6-9]|[4-9][0-9])|[3-9]\.)'; then
+            echo "ERROR: strong dependency on glibc > 2.35 detected!"
             exit 1
           fi
 
