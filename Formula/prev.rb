@@ -1,5 +1,4 @@
-# Homebrew formula for javdhu/homebrew-tap (copy to Formula/prev.rb in your tap repo
-# and replace the SHA256 placeholders after cutting the v0.1.0 GitHub Release).
+# Homebrew formula for javdhu/homebrew-tap
 class Prev < Formula
   desc "Side-by-side terminal Preview for coding agents and humans"
   homepage "https://github.com/javdhu/prev"
@@ -9,10 +8,10 @@ class Prev < Formula
   on_macos do
     if Hardware::CPU.arm?
       url "https://github.com/javdhu/prev/releases/download/v#{version}/prev-aarch64-apple-darwin.tar.gz"
-      sha256 "83183830aaed6297a2c18c8d50488349f4ff005dafaf0d1f1241426a427204c3"
+      sha256 "3bed4ddc7d70e377fc9e52ecc12fcf932029264a956bc5da6692e1cf2f739f0e"
     else
       url "https://github.com/javdhu/prev/releases/download/v#{version}/prev-x86_64-apple-darwin.tar.gz"
-      sha256 "3af35f3af9e11c5817a218329cdfba42f5c42a7b06cb4f5a7e409a47fdbd2ac1"
+      sha256 "beba2667e78b9ce60fa5c64b3e75f1f8d87b1818e81ebfd757b635be109359ac"
     end
   end
 
@@ -22,10 +21,10 @@ class Prev < Formula
 
     if Hardware::CPU.arm?
       url "https://github.com/javdhu/prev/releases/download/v#{version}/prev-aarch64-unknown-linux-gnu.tar.gz"
-      sha256 "48c4be4d120f5e439e0f5da061c214cfcfb81c7f415c50f924a36d6b714ca288"
+      sha256 "1a56a511850b7bd71f31b693c403248c216239e3008b122a5adbe7307dc668ea"
     else
       url "https://github.com/javdhu/prev/releases/download/v#{version}/prev-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "4ad96e034c059f0c3e44d4a22596044764ef6a8b5a9df1a43d3157a448398023"
+      sha256 "5cf1d121c8d0a8590e6c42128405709015204a475e8f0302132c943b13c70730"
     end
   end
 
