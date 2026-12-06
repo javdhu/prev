@@ -294,24 +294,59 @@ mod tests {
 
     #[test]
     fn reads_live_wal_database_freshly() {
+        use std::io::Write;
+        use std::process::Stdio;
+
         let path = std::env::temp_dir().join(format!("prev-wal-test-{}.db", std::process::id()));
+        let wal = path.with_extension("db-wal");
+        let shm = path.with_extension("db-shm");
         let _ = std::fs::remove_file(&path);
-        let status = Command::new("sqlite3")
+        let _ = std::fs::remove_file(&wal);
+        let _ = std::fs::remove_file(&shm);
+
+        // Keep an active writer process open so the WAL + SHM files stay live (not cleanly closed).
+        let Ok(mut writer) = Command::new("sqlite3")
             .arg(&path)
-            .arg("PRAGMA journal_mode=WAL; CREATE TABLE items(id INT, label TEXT); INSERT INTO items VALUES (1, 'alpha');")
-            .status();
-        if status.is_err() || !status.unwrap().success() {
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+        else {
             return;
+        };
+        let mut stdin = writer.stdin.take().unwrap();
+        let mut stdout = std::io::BufReader::new(writer.stdout.take().unwrap());
+        writeln!(
+            stdin,
+            "PRAGMA journal_mode=WAL; CREATE TABLE items(id INT, label TEXT); INSERT INTO items VALUES (1, 'alpha'); SELECT 'READY1';"
+        )
+        .unwrap();
+        stdin.flush().unwrap();
+
+        let mut line = String::new();
+        while std::io::BufRead::read_line(&mut stdout, &mut line).unwrap_or(0) > 0 {
+            if line.trim() == "READY1" {
+                break;
+            }
+            line.clear();
         }
+
         let ro = ReadOnlySqlite::open(&path).unwrap();
+        assert!(!ro.is_snapshot, "live WAL DB should open live, not immutable");
         let r1 = ro.query("SELECT label FROM items ORDER BY id", 10).unwrap();
         assert_eq!(r1.rows, vec![vec!["alpha".to_string()]]);
 
         // Write a second row while ReadOnlySqlite is open — proves WAL freshness (no immutable=1)
-        let _ = Command::new("sqlite3")
-            .arg(&path)
-            .arg("INSERT INTO items VALUES (2, 'beta');")
-            .status();
+        writeln!(stdin, "INSERT INTO items VALUES (2, 'beta'); SELECT 'READY2';").unwrap();
+        stdin.flush().unwrap();
+        line.clear();
+        while std::io::BufRead::read_line(&mut stdout, &mut line).unwrap_or(0) > 0 {
+            if line.trim() == "READY2" {
+                break;
+            }
+            line.clear();
+        }
+
         let r2 = ro.query("SELECT label FROM items ORDER BY id", 10).unwrap();
         assert_eq!(
             r2.rows,
@@ -323,9 +358,12 @@ mod tests {
         assert_eq!(tables[0].name, "items");
         assert_eq!(tables[0].row_count, Some(2));
 
+        drop(stdin);
+        let _ = writer.wait();
+        drop(ro);
         let _ = std::fs::remove_file(&path);
-        let _ = std::fs::remove_file(path.with_extension("db-wal"));
-        let _ = std::fs::remove_file(path.with_extension("db-shm"));
+        let _ = std::fs::remove_file(&wal);
+        let _ = std::fs::remove_file(&shm);
     }
 
     #[test]
@@ -347,12 +385,14 @@ mod tests {
             let _ = std::fs::remove_dir_all(&dir);
             return;
         }
-        // Simulate clean close where SQLite removed -wal and -shm
+        // Simulate clean close where SQLite removed -wal and -shm, inside a read-only dir
+        // so both macOS and Linux libsqlite3 return SQLITE_CANTOPEN and trigger immutable snapshot fallback.
         let _ = std::fs::remove_file(&wal);
         let _ = std::fs::remove_file(&shm);
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
 
         let ro = ReadOnlySqlite::open(&path).expect("idle WAL DB should open read-only");
-        assert!(ro.is_snapshot, "idle WAL DB without -wal/-shm should open as snapshot");
+        assert!(ro.is_snapshot, "idle WAL DB without -wal/-shm in read-only dir should open as snapshot");
         let rows = ro.query("SELECT v FROM t", 10).unwrap().rows;
         assert_eq!(rows, vec![vec!["clean".to_string()]]);
         drop(ro);
@@ -362,6 +402,7 @@ mod tests {
         assert!(!shm.exists(), "prev must not create -shm sidecar");
 
         // Now simulate a crashed writer in a read-only dir: non-empty -wal without -shm
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
         std::fs::write(&wal, vec![0x37u8; 4096]).unwrap();
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
         let res = ReadOnlySqlite::open(&path);
