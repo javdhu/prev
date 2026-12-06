@@ -128,8 +128,44 @@ fn wal_sidecar_bytes(path: &Path) -> Option<u64> {
     std::fs::metadata(std::path::PathBuf::from(os)).ok().map(|m| m.len())
 }
 
+fn shm_sidecar_exists(path: &Path) -> bool {
+    let mut os = path.as_os_str().to_os_string();
+    os.push("-shm");
+    std::path::PathBuf::from(os).exists()
+}
+
+/// True when the SQLite file header marks WAL format (bytes 18..=19 == 2).
+fn is_wal_header(path: &Path) -> bool {
+    use std::io::Read;
+    let Ok(mut f) = std::fs::File::open(path) else {
+        return false;
+    };
+    let mut hdr = [0u8; 20];
+    f.read_exact(&mut hdr).is_ok()
+        && &hdr[0..16] == b"SQLite format 3\0"
+        && hdr[18] == 2
+        && hdr[19] == 2
+}
+
 impl ReadOnlySqlite {
     pub fn open(path: &Path) -> Result<Self, String> {
+        // Idle WAL DB (WAL header, no -shm, and no/empty -wal): open directly as immutable
+        // snapshot BEFORE plain SQLITE_OPEN_READONLY so upstream Linux libsqlite3 never drops
+        // -wal/-shm sidecars into a user's writable directory just to view a database.
+        if is_wal_header(path)
+            && !shm_sidecar_exists(path)
+            && matches!(wal_sidecar_bytes(path), None | Some(0))
+        {
+            let uri = sqlite_uri_immutable(path);
+            let db = open_raw(&uri, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI)
+                .map_err(|(_, msg)| msg)?;
+            if let Err((_, msg)) = probe_schema(db) {
+                unsafe { sqlite3_close(db) };
+                return Err(msg);
+            }
+            return Ok(Self { db, is_snapshot: true });
+        }
+
         let path_str = path.to_string_lossy();
         let first_err = match open_raw(&path_str, SQLITE_OPEN_READONLY) {
             Ok(db) => match probe_schema(db) {
@@ -142,8 +178,8 @@ impl ReadOnlySqlite {
             Err(e) => e,
         };
 
-        // Apple libsqlite3 returns SQLITE_CANTOPEN (14) on idle WAL DBs with no -shm file.
-        // Only fall back to immutable=1 when the DB exists and there is NO uncheckpointed WAL data.
+        // Read-only directory or Apple libsqlite3 returning SQLITE_CANTOPEN (14):
+        // Only fall back to immutable=1 when there is NO uncheckpointed WAL data.
         if (first_err.0 & 0xff) == SQLITE_CANTOPEN && path.is_file() {
             match wal_sidecar_bytes(path) {
                 None | Some(0) => {
@@ -385,14 +421,13 @@ mod tests {
             let _ = std::fs::remove_dir_all(&dir);
             return;
         }
-        // Simulate clean close where SQLite removed -wal and -shm, inside a read-only dir
-        // so both macOS and Linux libsqlite3 return SQLITE_CANTOPEN and trigger immutable snapshot fallback.
+        // Simulate clean close where SQLite removed -wal and -shm inside a *writable* dir:
+        // prev must open as an immutable snapshot without creating -wal/-shm sidecars on Linux or macOS.
         let _ = std::fs::remove_file(&wal);
         let _ = std::fs::remove_file(&shm);
-        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
 
         let ro = ReadOnlySqlite::open(&path).expect("idle WAL DB should open read-only");
-        assert!(ro.is_snapshot, "idle WAL DB without -wal/-shm in read-only dir should open as snapshot");
+        assert!(ro.is_snapshot, "idle WAL DB without -wal/-shm should open as snapshot");
         let rows = ro.query("SELECT v FROM t", 10).unwrap().rows;
         assert_eq!(rows, vec![vec!["clean".to_string()]]);
         drop(ro);
@@ -402,7 +437,6 @@ mod tests {
         assert!(!shm.exists(), "prev must not create -shm sidecar");
 
         // Now simulate a crashed writer in a read-only dir: non-empty -wal without -shm
-        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
         std::fs::write(&wal, vec![0x37u8; 4096]).unwrap();
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
         let res = ReadOnlySqlite::open(&path);
