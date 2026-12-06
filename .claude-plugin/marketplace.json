@@ -1,0 +1,26 @@
+{
+  "name": "prev",
+  "owner": {
+    "name": "javdhu",
+    "url": "https://github.com/javdhu"
+  },
+  "metadata": {
+    "description": "Side-by-side terminal Preview skill for coding agents",
+    "version": "0.1.0"
+  },
+  "plugins": [
+    {
+      "name": "prev",
+      "source": "./",
+      "description": "Give your coding agent a side-by-side terminal Preview pane for images, PDFs, Markdown + Mermaid, spreadsheets, SQLite, and diffs — with quoted callouts back to the prompt.",
+      "version": "0.1.0",
+      "author": {
+        "name": "javdhu"
+      },
+      "homepage": "https://github.com/javdhu/prev",
+      "repository": "https://github.com/javdhu/prev",
+      "license": "MIT OR Apache-2.0",
+      "keywords": ["terminal", "preview", "tui", "tmux", "kitty-graphics", "pdf", "mermaid"]
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+[package]
+name = "prev"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Side-by-side terminal Preview for coding agents and humans — images, PDFs, Markdown + Mermaid, spreadsheets, SQLite, diffs, zero Cargo deps"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/javdhu/prev"
+readme = "README.md"
+keywords = ["terminal", "preview", "tui", "kitty-graphics", "coding-agents"]
+categories = ["command-line-utilities", "visualization"]
+exclude = [
+    "/docs/",
+    "/Formula/",
+    "/rex/",
+    "/skills/",
+    "/.claude-plugin/",
+    "/.github/",
+    "/SHIP",
+    "/mise.toml",
+]
+
+[[bin]]
+name = "prev"
+path = "src/main.rs"
+
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

@@ -1,0 +1,12 @@
+{
+  "name": "prev",
+  "version": "0.1.0",
+  "description": "Give your coding agent a side-by-side terminal Preview pane for images, PDFs, Markdown + Mermaid, spreadsheets, SQLite, and diffs.",
+  "author": {
+    "name": "javdhu",
+    "url": "https://github.com/javdhu"
+  },
+  "repository": "https://github.com/javdhu/prev",
+  "license": "MIT OR Apache-2.0",
+  "skills": "./skills/"
+}
