@@ -9,33 +9,19 @@ permissions:
   contents: write
 
 jobs:
-  build:
+  build-macos:
     name: Build ${{ matrix.target }}
-    runs-on: ${{ matrix.os }}
+    runs-on: macos-15
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: macos-15
-            target: aarch64-apple-darwin
+          - target: aarch64-apple-darwin
             asset: prev-aarch64-apple-darwin
-          - os: macos-15
-            target: x86_64-apple-darwin
+          - target: x86_64-apple-darwin
             asset: prev-x86_64-apple-darwin
-          - os: ubuntu-latest
-            target: x86_64-unknown-linux-gnu
-            asset: prev-x86_64-unknown-linux-gnu
-          - os: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-gnu
-            asset: prev-aarch64-unknown-linux-gnu
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install Linux dependencies
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libsqlite3-dev zlib1g-dev
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -59,9 +45,67 @@ jobs:
             ${{ matrix.asset }}.tar.gz
             ${{ matrix.asset }}.tar.gz.sha256
 
+  build-linux:
+    name: Build ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    container:
+      image: debian:bullseye
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            asset: prev-x86_64-unknown-linux-gnu
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            asset: prev-aarch64-unknown-linux-gnu
+    steps:
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates curl git build-essential binutils \
+            libsqlite3-dev zlib1g-dev
+
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Build release binary
+        run: cargo build --release --target ${{ matrix.target }}
+
+      - name: Verify glibc compatibility (<= 2.31)
+        run: |
+          BIN="target/${{ matrix.target }}/release/prev"
+          "$BIN" --version
+          MAX_GLIBC=$(objdump -T "$BIN" | grep -oE 'GLIBC_[0-9]+\.[0-9]+' | sort -Vu | tail -n 1 || true)
+          echo "Max GLIBC symbol: $MAX_GLIBC"
+          if objdump -T "$BIN" | grep -v ' w ' | grep -E 'GLIBC_(2\.(3[2-9]|[4-9][0-9])|[3-9]\.)'; then
+            echo "ERROR: strong dependency on glibc > 2.31 detected!"
+            exit 1
+          fi
+
+      - name: Package tarball
+        run: |
+          mkdir -p dist/${{ matrix.asset }}
+          cp target/${{ matrix.target }}/release/prev dist/${{ matrix.asset }}/
+          cp README.md LICENSE-MIT LICENSE-APACHE dist/${{ matrix.asset }}/
+          tar -C dist -czf "${{ matrix.asset }}.tar.gz" "${{ matrix.asset }}"
+          sha256sum "${{ matrix.asset }}.tar.gz" > "${{ matrix.asset }}.tar.gz.sha256"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: |
+            ${{ matrix.asset }}.tar.gz
+            ${{ matrix.asset }}.tar.gz.sha256
+
   publish:
     name: Publish GitHub Release
-    needs: build
+    needs: [build-macos, build-linux]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
