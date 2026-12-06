@@ -1,4 +1,4 @@
-use std::ffi::{CStr, CString, c_void};
+use std::ffi::{CStr, CString, c_char, c_void};
 use std::path::Path;
 use std::ptr;
 
@@ -13,25 +13,25 @@ const SQLITE_BLOB: i32 = 4;
 
 unsafe extern "C" {
     fn sqlite3_open_v2(
-        filename: *const i8,
+        filename: *const c_char,
         pp_db: *mut *mut c_void,
         flags: i32,
-        z_vfs: *const i8,
+        z_vfs: *const c_char,
     ) -> i32;
     fn sqlite3_close(db: *mut c_void) -> i32;
     fn sqlite3_busy_timeout(db: *mut c_void, ms: i32) -> i32;
-    fn sqlite3_errmsg(db: *mut c_void) -> *const i8;
+    fn sqlite3_errmsg(db: *mut c_void) -> *const c_char;
     fn sqlite3_prepare_v2(
         db: *mut c_void,
-        z_sql: *const i8,
+        z_sql: *const c_char,
         n_byte: i32,
         pp_stmt: *mut *mut c_void,
-        pz_tail: *mut *const i8,
+        pz_tail: *mut *const c_char,
     ) -> i32;
     fn sqlite3_finalize(stmt: *mut c_void) -> i32;
     fn sqlite3_step(stmt: *mut c_void) -> i32;
     fn sqlite3_column_count(stmt: *mut c_void) -> i32;
-    fn sqlite3_column_name(stmt: *mut c_void, col: i32) -> *const i8;
+    fn sqlite3_column_name(stmt: *mut c_void, col: i32) -> *const c_char;
     fn sqlite3_column_type(stmt: *mut c_void, col: i32) -> i32;
     fn sqlite3_column_text(stmt: *mut c_void, col: i32) -> *const u8;
     fn sqlite3_column_bytes(stmt: *mut c_void, col: i32) -> i32;
@@ -90,7 +90,7 @@ fn probe_schema(db: *mut c_void) -> Result<(), (i32, String)> {
     let rc = unsafe {
         sqlite3_prepare_v2(
             db,
-            sql.as_ptr() as *const i8,
+            sql.as_ptr() as *const c_char,
             (sql.len() - 1) as i32,
             &mut stmt,
             ptr::null_mut(),
