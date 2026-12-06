@@ -9,10 +9,10 @@ class Prev < Formula
   on_macos do
     if Hardware::CPU.arm?
       url "https://github.com/javdhu/prev/releases/download/v#{version}/prev-aarch64-apple-darwin.tar.gz"
-      sha256 "REPLACE_WITH_MACOS_ARM64_SHA256"
+      sha256 "83183830aaed6297a2c18c8d50488349f4ff005dafaf0d1f1241426a427204c3"
     else
       url "https://github.com/javdhu/prev/releases/download/v#{version}/prev-x86_64-apple-darwin.tar.gz"
-      sha256 "REPLACE_WITH_MACOS_X86_64_SHA256"
+      sha256 "3af35f3af9e11c5817a218329cdfba42f5c42a7b06cb4f5a7e409a47fdbd2ac1"
     end
   end
 
@@ -22,10 +22,10 @@ class Prev < Formula
 
     if Hardware::CPU.arm?
       url "https://github.com/javdhu/prev/releases/download/v#{version}/prev-aarch64-unknown-linux-gnu.tar.gz"
-      sha256 "REPLACE_WITH_LINUX_ARM64_SHA256"
+      sha256 "48c4be4d120f5e439e0f5da061c214cfcfb81c7f415c50f924a36d6b714ca288"
     else
       url "https://github.com/javdhu/prev/releases/download/v#{version}/prev-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "REPLACE_WITH_LINUX_X86_64_SHA256"
+      sha256 "4ad96e034c059f0c3e44d4a22596044764ef6a8b5a9df1a43d3157a448398023"
     end
   end
 
