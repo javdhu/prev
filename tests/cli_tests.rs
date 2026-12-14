@@ -56,9 +56,15 @@ fn cli_rejects_unknown_mux_and_missing_mux_subcommands() {
 
 #[test]
 fn cli_missing_file_returns_nonzero() {
+    let missing = "/nonexistent/prev_test_missing_file_999.txt";
     let out = prev_bin()
-        .args(["--mux", "none", "--here", "/nonexistent/prev_test_missing_file_999.txt"])
+        .args(["--mux", "none", "--here", missing])
         .output()
         .expect("run prev on missing file");
-    assert!(!out.status.success());
+    assert!(!out.status.success(), "expected non-zero exit for missing file");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("prev:") && stderr.contains(missing) && stderr.to_ascii_lowercase().contains("no such file"),
+        "expected meaningful missing-file diagnostic on stderr, got: {stderr:?}"
+    );
 }
