@@ -337,7 +337,7 @@ mod tests {
         let img = render_svg(svg, 200, 200).expect("valid SVG should rasterize");
         assert_eq!(img.width, 200);
         assert_eq!(img.height, 200);
-        let opaque_pixels = img.pixels.chunks_exact(4).filter(|px| px[3] > 0).count();
+        let opaque_pixels = img.pixels.as_chunks::<4>().0.iter().filter(|px| px[3] > 0).count();
         assert!(opaque_pixels > 5000, "expected rendered shapes, got {opaque_pixels} opaque pixels");
     }
 
