@@ -198,3 +198,38 @@ fn keywords_for(lang: &str) -> &'static [&'static str] {
         ],
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn highlight_preserves_exact_line_text_and_classifies_tokens() {
+        let theme = Theme::dark_default();
+        let line = r#"pub fn count(n: usize) -> usize { let s = "hi \"there\""; n + 42 } // tail"#;
+        let spans = highlight_line(line, "Rust", &theme);
+        let rebuilt: String = spans.iter().map(|s| s.text.as_str()).collect();
+        assert_eq!(rebuilt, line);
+        assert!(spans.iter().any(|s| s.text == "pub" && s.style.bold));
+        assert!(spans.iter().any(|s| s.text == "42" && s.style.fg == Style::plain().fg(theme.yellow).fg));
+        assert!(spans.iter().any(|s| s.text == "// tail" && s.style.italic));
+    }
+
+    #[test]
+    fn highlight_handles_diff_and_log_lines() {
+        let theme = Theme::dark_default();
+        let added = highlight_line("+new line", "Diff / Patch", &theme);
+        assert_eq!(added.len(), 1);
+        assert_eq!(added[0].style.fg, Style::plain().fg(theme.green).fg);
+
+        let removed = highlight_line("-old line", "Diff / Patch", &theme);
+        assert_eq!(removed[0].style.fg, Style::plain().fg(theme.red).fg);
+
+        let err_log = highlight_line("2026-12-14 ERROR connection reset", "Log", &theme);
+        assert_eq!(err_log[0].style.fg, Style::plain().fg(theme.red).fg);
+        assert!(err_log[0].style.bold);
+
+        let py_comment = highlight_line("x = 1 # py comment", "Python", &theme);
+        assert!(py_comment.iter().any(|s| s.text == "# py comment" && s.style.italic));
+    }
+}

@@ -318,3 +318,34 @@ fn parse_color_attr(tag: &str, name: &str) -> Option<[u8; 4]> {
         _ => None,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn renders_basic_svg_primitives_to_nonempty_rgba() {
+        let svg = r##"
+<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+  <rect x="10" y="10" width="80" height="80" rx="6" fill="#336699" stroke="white" stroke-width="2" />
+  <circle cx="50" cy="50" r="20" fill="#f00" />
+  <line x1="0" y1="0" x2="100" y2="100" stroke="yellow" stroke-width="2" />
+  <polygon points="10,90 50,10 90,90" stroke="cyan" />
+  <path d="M 10 50 L 90 50 Z" stroke="green" />
+</svg>
+"##;
+        let img = render_svg(svg, 200, 200).expect("valid SVG should rasterize");
+        assert_eq!(img.width, 200);
+        assert_eq!(img.height, 200);
+        let opaque_pixels = img.pixels.chunks_exact(4).filter(|px| px[3] > 0).count();
+        assert!(opaque_pixels > 5000, "expected rendered shapes, got {opaque_pixels} opaque pixels");
+    }
+
+    #[test]
+    fn rejects_non_svg_and_parses_color_formats() {
+        assert!(render_svg("<html><body>no svg</body></html>", 100, 100).is_none());
+        assert_eq!(parse_color_attr(r##"fill="#abc""##, "fill"), Some([0xaa, 0xbb, 0xcc, 255]));
+        assert_eq!(parse_color_attr(r##"fill="#123456""##, "fill"), Some([0x12, 0x34, 0x56, 255]));
+        assert_eq!(parse_color_attr(r#"fill="none""#, "fill"), None);
+    }
+}

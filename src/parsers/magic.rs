@@ -196,3 +196,42 @@ pub fn detect(path: &Path, head: &[u8]) -> FileKind {
     };
     FileKind::Code(lang)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detects_binary_magic_bytes_over_extension() {
+        assert_eq!(detect(Path::new("file.txt"), b"%PDF-1.7\n"), FileKind::Pdf);
+        assert_eq!(detect(Path::new("x.bin"), b"SQLite format 3\0rest"), FileKind::Sqlite);
+        assert_eq!(detect(Path::new("noext"), b"\x89PNG\r\n\x1a\n..."), FileKind::Image);
+        assert_eq!(detect(Path::new("noext"), b"\xff\xd8\xff\xe0"), FileKind::Image);
+        assert_eq!(detect(Path::new("noext"), b"RIFF1234WEBP"), FileKind::Image);
+        assert_eq!(detect(Path::new("img.dat"), b"P5\n2 2\n255\n"), FileKind::Pnm);
+        assert_eq!(detect(Path::new("arr.dat"), b"\x93NUMPY\x01\x00"), FileKind::Npz);
+    }
+
+    #[test]
+    fn disambiguates_zip_containers_by_extension() {
+        let pk = b"PK\x03\x04rest";
+        assert_eq!(detect(Path::new("sheet.xlsx"), pk), FileKind::Xlsx);
+        assert_eq!(detect(Path::new("doc.docx"), pk), FileKind::Docx);
+        assert_eq!(detect(Path::new("tensor.npz"), pk), FileKind::Npz);
+        assert_eq!(detect(Path::new("bundle.zip"), pk), FileKind::Zip);
+    }
+
+    #[test]
+    fn detects_extensionless_text_svg_html_diff_shebangs_and_binary_hex() {
+        assert_eq!(detect(Path::new("blob"), b"abc\0def"), FileKind::Hex);
+        assert_eq!(detect(Path::new("icon"), b"  <svg viewBox='0 0 10 10'></svg>"), FileKind::Svg);
+        assert_eq!(detect(Path::new("page"), b"<!DOCTYPE html><html></html>"), FileKind::Html);
+        assert_eq!(detect(Path::new("patch"), b"diff --git a/x b/x\n--- a/x\n"), FileKind::Diff);
+        assert_eq!(detect(Path::new("tool"), b"#!/usr/bin/env python3\nprint(1)\n"), FileKind::Code("Python"));
+        assert_eq!(detect(Path::new("run"), b"#!/bin/sh\necho hi\n"), FileKind::Code("Shell"));
+        assert_eq!(detect(Path::new("lib.rs"), b"fn main() {}"), FileKind::Code("Rust"));
+        assert_eq!(detect(Path::new("table.tsv"), b"a\tb\n1\t2\n"), FileKind::Csv('\t'));
+        assert_eq!(FileKind::Csv('\t').label(), "TSV Table");
+        assert_eq!(FileKind::Csv(',').label(), "CSV Table");
+    }
+}

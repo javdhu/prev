@@ -199,3 +199,58 @@ fn parse_list_item(line: &str) -> Option<(usize, String, String)> {
     }
     None
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_headings_code_mermaid_tables_alerts_lists_and_images() {
+        let md = "\
+# Title
+
+Intro line one
+continued on line two.
+
+---
+
+> [!WARNING]
+> Be careful here.
+
+| ColA | ColB |
+| --- | --- |
+| 1 | 2 |
+
+- [x] Done task
+- [ ] Todo task
+  1. Nested numbered
+
+![diagram](./plot.png)
+
+```rust
+fn main() {}
+```
+
+```mermaid
+graph TD
+  A --> B
+```
+";
+        let (blocks, headings) = parse_markdown(md);
+        assert_eq!(headings.len(), 1);
+        assert_eq!(headings[0].level, 1);
+        assert_eq!(headings[0].title, "Title");
+
+        assert!(matches!(&blocks[0], MdBlock::Heading { level: 1, text, .. } if text == "Title"));
+        assert!(matches!(&blocks[1], MdBlock::Paragraph { text, .. } if text == "Intro line one continued on line two."));
+        assert!(matches!(&blocks[2], MdBlock::Rule));
+        assert!(matches!(&blocks[3], MdBlock::Quote { alert: Some(a), lines, .. } if a == "WARNING" && lines == &["Be careful here."]));
+        assert!(matches!(&blocks[4], MdBlock::Table { headers, rows, .. } if headers == &["ColA", "ColB"] && rows == &[vec!["1", "2"]]));
+        assert!(matches!(&blocks[5], MdBlock::Bullet { marker, text, .. } if marker == "☑" && text == "Done task"));
+        assert!(matches!(&blocks[6], MdBlock::Bullet { marker, text, .. } if marker == "☐" && text == "Todo task"));
+        assert!(matches!(&blocks[7], MdBlock::Bullet { indent: 1, marker, text, .. } if marker == "1." && text == "Nested numbered"));
+        assert!(matches!(&blocks[8], MdBlock::Image { alt, target, .. } if alt == "diagram" && target == "./plot.png"));
+        assert!(matches!(&blocks[9], MdBlock::Code { lang, lines, .. } if lang == "rust" && lines == &["fn main() {}"]));
+        assert!(matches!(&blocks[10], MdBlock::Mermaid { src, .. } if src.contains("A --> B")));
+    }
+}
